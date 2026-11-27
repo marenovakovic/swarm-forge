@@ -156,6 +156,18 @@ get-swarm-forge lieutenant
 ./swarm
 ```
 
+In a pack, name a backend to run every role on it for that launch:
+
+```sh
+./swarm codex
+./swarm claude
+```
+
+The name overrides each role's backend in `swarmforge/swarmforge.conf` without editing the file.
+Backend arguments from the config are dropped for that launch, because they belong to the configured backend.
+Plain `./swarm` uses the config unchanged.
+A forge rejects the override; set its `Lieutenant` line instead.
+
 The selected product's README describes its routes, roles, worktrees, project
 lifecycle, and dashboard behavior. The branch configuration—not this README—is
 the authority for current backend assignments and topology.

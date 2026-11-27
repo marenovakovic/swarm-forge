@@ -791,16 +791,32 @@
      :tmux-window-base-index 0
      :tmux-pane-base-index 0}))
 
+(defn apply-agent-override [ctx]
+  (if-let [agent (:agent-override ctx)]
+    (update ctx :roles (partial mapv #(assoc % :agent agent :extra-args nil)))
+    ctx))
+
 (defn prepare-ctx [ctx]
   (-> ctx
       parse-config
+      apply-agent-override
       (assoc :terminal-backend (detect-terminal-backend))))
+
+(defn split-agent-arg [args]
+  (let [agent (some-> (first args) str/lower-case)]
+    (if (known-agents agent)
+      [agent (second args)]
+      [nil (first args)])))
+
+(defn root-arg [root]
+  (or root (System/getProperty "user.dir")))
 
 (defn visibility-label [row]
   (if (:visible? row) "visible" "invisible"))
 
-(defn test-parse! [root]
-  (let [ctx (prepare-ctx (context root))]
+(defn test-parse! [args]
+  (let [[agent root] (split-agent-arg args)
+        ctx (prepare-ctx (assoc (context (root-arg root)) :agent-override agent))]
     (prepare-workspace! ctx)
     (doseq [row (:roles ctx)]
       (println (str (:role row) " " (:display-name row) " " (:worktree-path row) " "
@@ -859,11 +875,12 @@
     (create-role-session! ctx (:session row) (:display-name row)))
   (write-tmux-env-file! ctx))
 
-(defn run-main! [root]
+(defn run-main! [root agent]
   (check-dependency! "tmux")
   (check-dependency! "git")
   (check-dependency! "bb")
   (let [ctx (-> (context root)
+                (assoc :agent-override agent)
                 detect-tmux-base-indexes)]
     (initialize-git-repo! ctx)
     (ensure-runtime-git-excludes! ctx)
@@ -1043,7 +1060,7 @@
 
 (defn -main [& args]
   (case (first args)
-    "--test-parse" (test-parse! (or (second args) (System/getProperty "user.dir")))
+    "--test-parse" (test-parse! (rest args))
     "--test-required-helpers" (test-required-helpers!)
     "--test-launch-plan" (test-launch-plan! (or (second args) (System/getProperty "user.dir")))
     "--test-start-order" (test-start-order! (or (second args) (System/getProperty "user.dir")))
@@ -1062,10 +1079,14 @@
     "--test-create-role-session" (test-create-role-session! (second args) (nth args 2))
     "--start-project" (run-project! (second args))
     "--stop-project" (run-stop-project! (second args))
-    (let [root (or (first args) (System/getProperty "user.dir"))]
-      (if (forge-root? root)
-        (run-host! root)
-        (run-main! root)))))
+    (let [[agent root] (split-agent-arg args)
+          root (root-arg root)]
+      (cond
+        (and agent (forge-root? root))
+        (config-fail! (str "./swarm " agent " applies to pack projects. Set the Lieutenant backend in "
+                           (fs/path root "swarmforge" "swarmforge.conf") "."))
+        (forge-root? root) (run-host! root)
+        :else (run-main! root agent)))))
 
 (when (= (str *file*) (System/getProperty "babashka.file"))
   (apply -main *command-line-args*))

@@ -111,6 +111,62 @@
       (finally
         (fs/delete-tree root)))))
 
+(defn write-mixed-agent-pack! [root]
+  (write-file (fs/path root "swarmforge/constitution.prompt") "Read articles.\n")
+  (write-file (fs/path root "swarmforge/swarmforge.conf")
+              (str "window-invisible coder grok master --model fast\n"
+                   "window-invisible cleaner codex cleaner batch back-one --yolo\n"))
+  (write-file (fs/path root "swarmforge/roles/coder.prompt") "coder\n")
+  (write-file (fs/path root "swarmforge/roles/cleaner.prompt") "cleaner\n"))
+
+(defn session-agents [root]
+  (->> (str/split-lines (slurp (str (fs/path root ".swarmforge/sessions.tsv"))))
+       (map #(last (str/split % #"\t")))
+       vec))
+
+(deftest swarmforge-without-agent-argument-keeps-configured-agents
+  (let [root (tmp-dir)]
+    (try
+      (write-mixed-agent-pack! root)
+      (let [out (:out (run {:dir root} (script "swarmforge.bb") "--test-parse" (str root)))]
+        (is (= ["grok" "codex"] (session-agents root)))
+        (is (str/includes? out "--model fast"))
+        (is (str/includes? out "--yolo")))
+      (finally
+        (fs/delete-tree root)))))
+
+(deftest swarmforge-agent-argument-overrides-every-role
+  (let [root (tmp-dir)]
+    (try
+      (write-mixed-agent-pack! root)
+      (let [out (:out (run {:dir root} (script "swarmforge.bb") "--test-parse" "claude" (str root)))]
+        (is (= ["claude" "claude"] (session-agents root)))
+        (is (not (str/includes? out "--model fast")))
+        (is (not (str/includes? out "--yolo")))
+        (is (str/includes? out "cleaner batch back-one")))
+      (finally
+        (fs/delete-tree root)))))
+
+(deftest swarmforge-agent-argument-ignores-case-and-defaults-to-current-directory
+  (let [root (tmp-dir)]
+    (try
+      (write-mixed-agent-pack! root)
+      (run {:dir root} (script "swarmforge.bb") "--test-parse" "Codex")
+      (is (= ["codex" "codex"] (session-agents root)))
+      (finally
+        (fs/delete-tree root)))))
+
+(deftest swarmforge-agent-argument-is-rejected-for-a-forge
+  (let [root (tmp-dir)]
+    (try
+      (fs/create-dirs (fs/path root "packs"))
+      (let [result (run {:dir root :ok? false} (script "swarmforge.bb") "codex" (str root))]
+        (is (= 1 (:exit result)))
+        (is (str/includes? (:err result) "applies to pack projects"))
+        (is (not (fs/exists? (fs/path root ".swarmforge")))))
+      (finally
+        (fs/delete-tree root)))))
+
 (deftest swarmforge-uses-portable-tmux-socket-dir
   (let [root (tmp-dir)]
     (try
