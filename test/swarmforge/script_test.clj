@@ -953,6 +953,49 @@
       (finally
         (fs/delete-tree root)))))
 
+(deftest mutate4kotlin-wrapper-is-differential-with-four-workers
+  (let [root (tmp-dir)]
+    (try
+      (write-echo-tool! root "mutate4kotlin")
+      (run {:dir root} (script "swarm_tool.sh") "ensure" "mutate4kotlin")
+      (let [out (:out (run {:dir root}
+                           (str (fs/path root ".swarmforge/bin/mutate4kotlin"))
+                           "app/src/main/kotlin/App.kt" "--mutate-all"
+                           "--max-workers" "12" "--variant" "debug"))]
+        (is (str/includes? out "--max-workers 4"))
+        (is (str/includes? out "--variant debug"))
+        (is (not (str/includes? out "--mutate-all")))
+        (is (not (str/includes? out "12"))))
+      (finally
+        (fs/delete-tree root)))))
+
+(deftest mutate4kotlin-scan-does-not-inject-max-workers
+  (let [root (tmp-dir)]
+    (try
+      (write-echo-tool! root "mutate4kotlin")
+      (run {:dir root} (script "swarm_tool.sh") "ensure" "mutate4kotlin")
+      (let [out (:out (run {:dir root}
+                           (str (fs/path root ".swarmforge/bin/mutate4kotlin"))
+                           "app/src/main/kotlin/App.kt" "--scan"))]
+        (is (str/includes? out "--scan"))
+        (is (not (str/includes? out "--max-workers"))))
+      (finally
+        (fs/delete-tree root)))))
+
+(deftest kotlin-crap-and-dry-wrappers-pass-arguments-through
+  (doseq [tool ["crap4kotlin" "dry4kotlin"]]
+    (let [root (tmp-dir)]
+      (try
+        (write-echo-tool! root tool)
+        (run {:dir root} (script "swarm_tool.sh") "ensure" tool)
+        (is (zero? (:exit (run {:dir root} (script "swarm_tool.sh") "require" tool))))
+        (let [out (:out (run {:dir root}
+                             (str (fs/path root ".swarmforge/bin" tool))
+                             "--threshold" "8" "app"))]
+          (is (= "--threshold 8 app" (str/trim out))))
+        (finally
+          (fs/delete-tree root))))))
+
 (deftest gherkin-mutator-wrapper-is-differential-with-four-workers
   ;; Given an installed gherkin-mutator wrapper
   ;; When it is invoked with --level full
@@ -1108,7 +1151,7 @@
       (let [result (run {:dir host
                          :env {"SWARMFORGE_BASE_DIR" (str base)
                                "SWARMFORGE_PACKS_DIR" (str packs)}}
-                        (str (fs/path repo-root "get-swarm-forge")))]
+                        (str (fs/path repo-root "get-swarm-forge")) "project-manager")]
         (is (zero? (:exit result)) (:err result))
         (is (= "host-readme\n" (slurp (str (fs/path host "README.md")))))
         (is (= "{:paths [\"test\"]}\n" (slurp (str (fs/path host "bb.edn")))))

@@ -31,7 +31,10 @@
    "mutate4go" {:source "github.com/unclebob/mutate4go" :bb-task "mutate4go"}
    "crap4java" {:source "github.com/unclebob/crap4java" :bb-task "crap4java"}
    "dry4java" {:source "github.com/unclebob/dry4java" :bb-task "dry4java"}
-   "mutate4java" {:source "github.com/unclebob/mutate4java" :bb-task "mutate4java"}})
+   "mutate4java" {:source "github.com/unclebob/mutate4java" :bb-task "mutate4java"}
+   "crap4kotlin" {:source "github.com/marenovakovic/crap4kotlin" :bb-task "crap4kotlin"}
+   "dry4kotlin" {:source "github.com/marenovakovic/dry4kotlin" :bb-task "dry4kotlin"}
+   "mutate4kotlin" {:source "github.com/marenovakovic/mutate4kotlin" :bb-task "mutate4kotlin"}})
 
 (def usage-text
   (str "Usage:\n"
@@ -149,7 +152,7 @@
 
 (defn rewrite-bash [tool]
   (cond
-    (#{"clj-mutate" "mutate4go" "mutate4java"} tool) (mutate-rewrite-bash)
+    (#{"clj-mutate" "mutate4go" "mutate4java" "mutate4kotlin"} tool) (mutate-rewrite-bash)
     (= "gherkin-mutator" tool) (gherkin-rewrite-bash)
     :else ""))
 
