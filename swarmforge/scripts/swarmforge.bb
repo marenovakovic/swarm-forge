@@ -487,6 +487,10 @@
     "--no-alt-screen "
     ""))
 
+(defn codex-environment-flags [role]
+  (str "-c " (sq (str "shell_environment_policy.set.SWARMFORGE_ROLE=\"" role "\"")) " "
+       "-c \"shell_environment_policy.set.PATH=\\\"$PATH\\\"\" "))
+
 (defn launch-command [ctx index row]
   (let [role (:role row)
         agent (:agent row)
@@ -512,6 +516,7 @@
                                 (extra-args-prefix row)
                                 (when initial-prompt? prompt))
                   "codex" (str "codex -C " (sq (str role-worktree)) " "
+                               (codex-environment-flags role)
                                (no-alt-screen-flag agent row) (yolo-flag agent row)
                                (extra-args-prefix row)
                                (when initial-prompt? prompt))

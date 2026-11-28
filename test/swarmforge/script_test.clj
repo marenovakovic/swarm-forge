@@ -414,6 +414,31 @@
       (finally
         (fs/delete-tree root)))))
 
+(deftest codex-launch-command-forces-swarm-environment-into-codex-commands
+  (let [root (tmp-dir)
+        fake-bin (fs/path root "fake-bin")]
+    (try
+      (write-file (fs/path fake-bin "codex") "#!/bin/sh\nfor arg in \"$@\"; do echo \"ARG:$arg\"; done\n")
+      (fs/set-posix-file-permissions (fs/path fake-bin "codex") "rwxr-xr-x")
+      (let [command (str/trim (:out (run {:dir root}
+                                          (script "swarmforge.bb")
+                                          "--test-launch-command"
+                                          (str root)
+                                          "codex")))
+            out (:out (run {:dir root
+                            :env {"PATH" (str fake-bin ":" (System/getenv "PATH"))
+                                  "HOME" (System/getenv "HOME")}}
+                           "zsh" "-c" command))
+            args (set (keep #(second (re-matches #"ARG:(.*)" %)) (str/split-lines out)))
+            path-arg (some #(when (str/starts-with? % "shell_environment_policy.set.PATH=") %) args)]
+        (is (contains? args "shell_environment_policy.set.SWARMFORGE_ROLE=\"coder\""))
+        (is (some? path-arg))
+        (is (str/includes? path-arg (str (fs/path root ".swarmforge" "bin") ":")))
+        (is (str/includes? path-arg (str (fs/path repo-root "swarmforge" "scripts"))))
+        (is (not (str/includes? path-arg "$PATH"))))
+      (finally
+        (fs/delete-tree root)))))
+
 (deftest grok-launch-command-passes-initial-prompt
   (let [root (tmp-dir)]
     (try
